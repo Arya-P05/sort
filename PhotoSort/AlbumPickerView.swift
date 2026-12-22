@@ -9,7 +9,7 @@ struct AlbumPickerView: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                IconButton(systemName: "plus") {
+                CircleIconButton(systemName: "plus") {
                     creating.toggle()
                 }
                 if creating {
@@ -20,12 +20,12 @@ struct AlbumPickerView: View {
                         .padding(.vertical, 8)
                         .background(Color.white.opacity(0.08))
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    IconButton(systemName: "checkmark") {
+                    CircleIconButton(systemName: "checkmark") {
                         Task { await model.createAlbumAndAdd(title: newTitle) }
                     }
                 }
                 Spacer()
-                IconButton(systemName: "xmark") {
+                CircleIconButton(systemName: "xmark") {
                     model.showAlbumPicker = false
                 }
             }
