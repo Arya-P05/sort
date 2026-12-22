@@ -49,7 +49,6 @@ final class LibraryViewModel {
     var lastAlbumID: String?
     var drive = DriveLibrarySource()
     var showDriveStub = false
-    var confirmDelete = false
     var errorMessage: String?
     var sourceTab: LibrarySourceTab = .photos
     var gridColumns = 3
@@ -398,7 +397,6 @@ final class LibraryViewModel {
             try await PhotoLibraryService.delete(assets: assets)
             staging.clear()
             stagedBytes = 0
-            confirmDelete = false
             mode = .grid
             reloadLibrary()
             startAnalysis()
