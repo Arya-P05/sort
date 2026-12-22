@@ -9,6 +9,9 @@ public enum FilterEngine {
         if !criteria.kinds.isEmpty && !criteria.kinds.contains(record.mediaKind) {
             return false
         }
+        if criteria.screenshotsOnly && !record.isScreenshot {
+            return false
+        }
         if !criteria.orientations.isEmpty && !criteria.orientations.contains(record.orientation) {
             return false
         }
@@ -18,8 +21,13 @@ public enum FilterEngine {
         if criteria.requireLocation && !record.hasLocation {
             return false
         }
-        if !criteria.cities.isEmpty {
-            guard let city = analysis?.city, criteria.cities.contains(city) else {
+        if !criteria.cities.isEmpty || !criteria.locationKeys.isEmpty {
+            let cityMatch = analysis?.city.map { criteria.cities.contains($0) } ?? false
+            let keyMatch: Bool = {
+                guard let latitude = record.latitude, let longitude = record.longitude else { return false }
+                return criteria.locationKeys.contains(GeoRounding.cacheKey(latitude: latitude, longitude: longitude))
+            }()
+            if !cityMatch && !keyMatch {
                 return false
             }
         }
@@ -65,5 +73,42 @@ public enum FilterEngine {
                 if lhs.count == rhs.count { return lhs.city < rhs.city }
                 return lhs.count > rhs.count
             }
+    }
+
+    public static func locationClusters(
+        records: [MediaRecord],
+        analysis: [String: AnalysisSnapshot]
+    ) -> [LocationCluster] {
+        var grouped: [String: (city: String?, lats: [Double], lons: [Double], ids: [String])] = [:]
+        for record in records {
+            guard let latitude = record.latitude, let longitude = record.longitude else { continue }
+            let city = analysis[record.id]?.city?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key: String
+            if let city, !city.isEmpty {
+                key = "city:\(city)"
+            } else {
+                key = GeoRounding.cacheKey(latitude: latitude, longitude: longitude)
+            }
+            var bucket = grouped[key] ?? (city?.isEmpty == false ? city : nil, [], [], [])
+            bucket.lats.append(latitude)
+            bucket.lons.append(longitude)
+            bucket.ids.append(record.id)
+            grouped[key] = bucket
+        }
+        return grouped.map { key, bucket in
+            let count = Double(max(bucket.ids.count, 1))
+            return LocationCluster(
+                id: key,
+                city: bucket.city,
+                latitude: bucket.lats.reduce(0, +) / count,
+                longitude: bucket.lons.reduce(0, +) / count,
+                count: bucket.ids.count,
+                assetIDs: bucket.ids
+            )
+        }
+        .sorted { lhs, rhs in
+            if lhs.count == rhs.count { return lhs.id < rhs.id }
+            return lhs.count > rhs.count
+        }
     }
 }
