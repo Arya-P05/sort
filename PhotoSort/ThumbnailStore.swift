@@ -78,14 +78,14 @@ final class ThumbnailStore {
         completion: @escaping (UIImage?) -> Void
     ) {
         let options = PHImageRequestOptions()
-        options.deliveryMode = .fastFormat
-        options.resizeMode = .fast
+        options.deliveryMode = .highQualityFormat
+        options.resizeMode = .exact
         options.isNetworkAccessAllowed = true
         options.isSynchronous = true
         manager.requestImage(
             for: asset,
-            targetSize: CGSize(width: 160, height: 160),
-            contentMode: .aspectFill,
+            targetSize: CGSize(width: 512, height: 512),
+            contentMode: .aspectFit,
             options: options
         ) { image, _ in
             completion(image)
