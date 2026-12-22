@@ -7,17 +7,18 @@ import Vision
 
 actor AnalysisEngine {
     private let store = AnalysisStore.shared
-    private var clusterer = FaceClusterer(threshold: 0.62)
+    private var clusterer = FaceClusterer(threshold: 0.32)
     private var running = false
+    private var libraryPhotoCount = 0
     private let geocoder = CLGeocoder()
 
     func prepare() async {
         let persisted = await store.load()
-        clusterer = FaceClusterer(threshold: 0.62, persisted: persisted.clusters)
+        clusterer = FaceClusterer(threshold: 0.32, persisted: persisted.clusters)
     }
 
     func clusterSummaries() -> [FaceClusterSummary] {
-        clusterer.summaries()
+        clusterer.summaries(libraryPhotoCount: libraryPhotoCount)
     }
 
     func analyze(
@@ -25,16 +26,20 @@ actor AnalysisEngine {
         assets: [String: PHAsset],
         onProgress: @escaping @Sendable (Int, Int, [String: AnalysisSnapshot], [FaceClusterSummary]) -> Void
     ) async {
-        if running { return }
+        while running {
+            if Task.isCancelled { return }
+            try? await Task.sleep(nanoseconds: 40_000_000)
+        }
         running = true
         defer { running = false }
 
+        libraryPhotoCount = records.count
         await prepare()
         var analysis = await store.analysisMap()
         let pending = records.filter { analysis[$0.id] == nil }
         let total = records.count
         var done = total - pending.count
-        onProgress(done, total, analysis, clusterer.summaries())
+        onProgress(done, total, analysis, clusterSummaries())
 
         for record in pending {
             if Task.isCancelled { break }
@@ -46,11 +51,11 @@ actor AnalysisEngine {
             done += 1
             if done % 8 == 0 || done == total {
                 await store.persist()
-                onProgress(done, total, analysis, clusterer.summaries())
+                onProgress(done, total, analysis, clusterSummaries())
             }
         }
         await store.persist()
-        onProgress(done, total, analysis, clusterer.summaries())
+        onProgress(done, total, analysis, clusterSummaries())
     }
 
     private func analyzeOne(record: MediaRecord, asset: PHAsset) async -> AnalysisSnapshot {
@@ -66,7 +71,9 @@ actor AnalysisEngine {
             color = ColorBucket.dominant(in: pixels)
             metrics = SceneMetrics.from(pixels: pixels)
             labels = classify(cgImage)
-            faceIDs = detectAndClusterFaces(cgImage: cgImage, assetID: record.id)
+            if !record.isScreenshot {
+                faceIDs = await detectAndClusterFaces(cgImage: cgImage, assetID: record.id)
+            }
         }
 
         var city: String?
@@ -117,33 +124,51 @@ actor AnalysisEngine {
             .map(\.identifier)
     }
 
-    private func detectAndClusterFaces(cgImage: CGImage, assetID: String) -> [String] {
-        let request = VNDetectFaceRectanglesRequest()
+    private func detectAndClusterFaces(cgImage: CGImage, assetID: String) async -> [String] {
+        let detect = VNDetectFaceRectanglesRequest()
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         do {
-            try handler.perform([request])
+            try handler.perform([detect])
         } catch {
             return []
         }
-        let faces = request.results ?? []
+        let detected = (detect.results ?? []).filter { face in
+            face.confidence >= 0.55 && min(face.boundingBox.width, face.boundingBox.height) >= 0.08
+        }
+        guard !detected.isEmpty else { return [] }
+
+        let qualityRequest = VNDetectFaceCaptureQualityRequest()
+        qualityRequest.inputFaceObservations = detected
+        try? handler.perform([qualityRequest])
+        let faces = qualityRequest.results ?? detected
+
         var clusterIDs: [String] = []
         for (offset, face) in faces.enumerated() {
+            let captureQuality = face.faceCaptureQuality ?? face.confidence
+            if captureQuality < 0.35 { continue }
             guard let crop = PixelSampler.cropFace(from: cgImage, boundingBox: face.boundingBox) else {
                 continue
             }
             guard let vector = featurePrint(for: crop) else { continue }
+            let quality = PixelSampler.faceQuality(
+                boundingBox: face.boundingBox,
+                confidence: face.confidence,
+                captureQuality: face.faceCaptureQuality
+            )
             let sample = FaceSample(
                 id: "\(assetID)#\(offset)",
                 assetID: assetID,
-                vector: vector
+                vector: vector,
+                quality: quality
             )
             let clusterID = clusterer.assign(sample)
             if !clusterIDs.contains(clusterID) {
                 clusterIDs.append(clusterID)
             }
-            let uiImage = UIImage(cgImage: crop)
-            Task {
-                await store.saveFaceCrop(uiImage, clusterID: clusterID)
+            if clusterer.shouldReplaceRepresentative(clusterID: clusterID, quality: quality)
+                || clusterer.summaries().first(where: { $0.id == clusterID })?.representativeAssetID == assetID {
+                clusterer.markRepresentative(clusterID: clusterID, assetID: assetID, quality: quality)
+                await store.saveFaceCrop(UIImage(cgImage: crop), clusterID: clusterID)
             }
         }
         return clusterIDs
