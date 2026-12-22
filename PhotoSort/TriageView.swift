@@ -1,4 +1,4 @@
-import AVKit
+import AVFoundation
 import Photos
 import SwiftUI
 import UIKit
@@ -9,6 +9,10 @@ struct TriageView: View {
     @State private var offset: CGSize = .zero
     @State private var image: UIImage?
     @State private var player: AVPlayer?
+    @State private var crossedCommitThreshold = false
+
+    private let horizontalCommitDistance: CGFloat = 110
+    private let verticalCommitDistance: CGFloat = 120
 
     var body: some View {
         VStack(spacing: 10) {
@@ -34,6 +38,7 @@ struct TriageView: View {
         .onAppear { loadCurrent() }
         .onChange(of: model.triage.currentID) { _, _ in
             offset = .zero
+            crossedCommitThreshold = false
             loadCurrent()
         }
         .onDisappear {
@@ -60,44 +65,50 @@ struct TriageView: View {
         DragGesture()
             .onChanged { value in
                 offset = value.translation
+                updateThresholdHaptic(for: value.translation)
             }
             .onEnded { value in
-                let left = value.translation.width < -110
-                let right = value.translation.width > 110
-                let down = value.translation.height > 120 && abs(value.translation.width) < 90
-                if left || down {
-                    flyAway(CGSize(width: left ? -420 : 0, height: down ? 520 : value.translation.height)) {
-                        model.triageDecide(.delete)
-                    }
-                } else if right {
+                let decision = commitDecision(for: value.translation)
+                switch decision {
+                case .keep:
                     flyAway(CGSize(width: 420, height: value.translation.height)) {
                         model.triageDecide(.keep)
                     }
-                } else {
+                case .delete:
+                    let flyX: CGFloat = value.translation.width < 0 ? -420 : 0
+                    let flyY: CGFloat = abs(value.translation.width) < abs(value.translation.height) ? 520 : value.translation.height
+                    flyAway(CGSize(width: flyX, height: flyY)) {
+                        model.triageDecide(.delete)
+                    }
+                case .none:
                     withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
                         offset = .zero
                     }
+                    crossedCommitThreshold = false
                 }
             }
     }
 
+    private var keepProgress: CGFloat {
+        min(1, max(0, offset.width / horizontalCommitDistance))
+    }
+
+    private var deleteProgress: CGFloat {
+        min(1, max(0, -offset.width / horizontalCommitDistance))
+    }
+
     private func card(record: MediaRecord) -> some View {
         ZStack(alignment: .bottom) {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(Color.white.opacity(0.04))
-            if record.mediaKind == .video, let player {
-                VideoPlayer(player: player)
-                    .disabled(true)
-            } else if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            }
+            Color.black
+            media(record: record)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            swipeFade
             LinearGradient(
                 colors: [.clear, .black.opacity(0.28)],
                 startPoint: .center,
                 endPoint: .bottom
             )
+            .allowsHitTesting(false)
             HStack {
                 Spacer()
                 if record.mediaKind == .video {
@@ -130,6 +141,67 @@ struct TriageView: View {
         }
     }
 
+    @ViewBuilder
+    private func media(record: MediaRecord) -> some View {
+        if record.mediaKind == .video, let player {
+            AspectFitPlayerView(player: player)
+        } else if let image {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+        }
+    }
+
+    private var swipeFade: some View {
+        ZStack {
+            if keepProgress > 0 {
+                LinearGradient(
+                    colors: [
+                        Color.clear,
+                        Color(red: 0.18, green: 0.78, blue: 0.38).opacity(0.72 * keepProgress)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            }
+            if deleteProgress > 0 {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.86, green: 0.18, blue: 0.18).opacity(0.72 * deleteProgress),
+                        Color.clear
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func commitDecision(for translation: CGSize) -> TriageDecision? {
+        let horizontal = abs(translation.width) >= abs(translation.height)
+        if horizontal && translation.width > horizontalCommitDistance {
+            return .keep
+        }
+        if horizontal && translation.width < -horizontalCommitDistance {
+            return .delete
+        }
+        if !horizontal && translation.height > verticalCommitDistance {
+            return .delete
+        }
+        return nil
+    }
+
+    private func updateThresholdHaptic(for translation: CGSize) {
+        let past = commitDecision(for: translation) != nil
+        if past && !crossedCommitThreshold {
+            crossedCommitThreshold = true
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        } else if !past {
+            crossedCommitThreshold = false
+        }
+    }
+
     private func flyAway(_ target: CGSize, then action: @escaping () -> Void) {
         withAnimation(.easeIn(duration: 0.18)) {
             offset = target
@@ -137,6 +209,7 @@ struct TriageView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
             action()
             offset = .zero
+            crossedCommitThreshold = false
         }
     }
 
@@ -158,6 +231,32 @@ struct TriageView: View {
         }
         ThumbnailStore.shared.requestFull(asset: asset) { loaded in
             image = loaded
+        }
+    }
+}
+
+struct AspectFitPlayerView: UIViewRepresentable {
+    let player: AVPlayer
+
+    func makeUIView(context: Context) -> PlayerView {
+        let view = PlayerView()
+        view.backgroundColor = .black
+        view.isUserInteractionEnabled = false
+        view.playerLayer.player = player
+        view.playerLayer.videoGravity = .resizeAspect
+        return view
+    }
+
+    func updateUIView(_ uiView: PlayerView, context: Context) {
+        uiView.playerLayer.player = player
+        uiView.playerLayer.videoGravity = .resizeAspect
+    }
+
+    final class PlayerView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+
+        var playerLayer: AVPlayerLayer {
+            layer as! AVPlayerLayer
         }
     }
 }
