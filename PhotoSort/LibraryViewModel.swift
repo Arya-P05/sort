@@ -125,6 +125,7 @@ final class LibraryViewModel {
     }
 
     func reloadLibrary() {
+        let previousIDs = Set(records.map(\.id))
         let fetched = PhotoLibraryService.fetchAssets()
         records = fetched.records
         assets = fetched.assets
@@ -135,6 +136,9 @@ final class LibraryViewModel {
         refreshStagedBytes()
         Task {
             await AnalysisStore.shared.prune(keeping: visible)
+        }
+        if started, previousIDs != visible, auth == .allowed || auth == .limited {
+            startAnalysis()
         }
     }
 
@@ -177,6 +181,24 @@ final class LibraryViewModel {
             }
         }
         faceCrops = crops
+    }
+
+    func toggleFavorite(id: String) {
+        guard let asset = assets[id],
+              let index = records.firstIndex(where: { $0.id == id }) else { return }
+        let newValue = !records[index].isFavorite
+        records[index].isFavorite = newValue
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        Task {
+            do {
+                try await PhotoLibraryService.setFavorite(asset, isFavorite: newValue)
+            } catch {
+                if let current = records.firstIndex(where: { $0.id == id }) {
+                    records[current].isFavorite = !newValue
+                }
+                errorMessage = "Could not update favorite."
+            }
+        }
     }
 
     func toggleSelectMode() {
