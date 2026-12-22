@@ -8,17 +8,44 @@ struct PlaceRecord: Codable, Hashable, Sendable {
 }
 
 struct PersistedIndex: Codable, Sendable {
+    static let currentVersion = 2
+
+    var version: Int
     var analysis: [String: AnalysisSnapshot]
     var geocode: [String: PlaceRecord]
     var clusters: [PersistedFaceCluster]
     var analyzedIDs: [String]
 
     static let empty = PersistedIndex(
+        version: currentVersion,
         analysis: [:],
         geocode: [:],
         clusters: [],
         analyzedIDs: []
     )
+
+    init(
+        version: Int,
+        analysis: [String: AnalysisSnapshot],
+        geocode: [String: PlaceRecord],
+        clusters: [PersistedFaceCluster],
+        analyzedIDs: [String]
+    ) {
+        self.version = version
+        self.analysis = analysis
+        self.geocode = geocode
+        self.clusters = clusters
+        self.analyzedIDs = analyzedIDs
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        version = try container.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        analysis = try container.decodeIfPresent([String: AnalysisSnapshot].self, forKey: .analysis) ?? [:]
+        geocode = try container.decodeIfPresent([String: PlaceRecord].self, forKey: .geocode) ?? [:]
+        clusters = try container.decodeIfPresent([PersistedFaceCluster].self, forKey: .clusters) ?? []
+        analyzedIDs = try container.decodeIfPresent([String].self, forKey: .analyzedIDs) ?? []
+    }
 }
 
 actor AnalysisStore {
@@ -45,6 +72,14 @@ actor AnalysisStore {
         guard let data = try? Data(contentsOf: fileURL) else { return index }
         if let decoded = try? JSONDecoder().decode(PersistedIndex.self, from: data) {
             index = decoded
+        }
+        if index.version < PersistedIndex.currentVersion {
+            index.analysis = [:]
+            index.clusters = []
+            index.analyzedIDs = []
+            index.version = PersistedIndex.currentVersion
+            clearFaceCrops()
+            persist()
         }
         return index
     }
@@ -104,5 +139,10 @@ actor AnalysisStore {
         index.analysis = index.analysis.filter { ids.contains($0.key) }
         index.analyzedIDs = index.analyzedIDs.filter { ids.contains($0) }
         persist()
+    }
+
+    private func clearFaceCrops() {
+        try? FileManager.default.removeItem(at: facesDirectory)
+        try? FileManager.default.createDirectory(at: facesDirectory, withIntermediateDirectories: true)
     }
 }
