@@ -5,7 +5,9 @@ public struct FilterCriteria: Equatable, Sendable, Hashable {
     public var orientations: Set<MediaOrientation>
     public var dateRange: DateRange
     public var requireLocation: Bool
+    public var screenshotsOnly: Bool
     public var cities: Set<String>
+    public var locationKeys: Set<String>
     public var colors: Set<ColorBucket>
     public var faceClusterIDs: Set<String>
     public var vibes: Set<Vibe>
@@ -15,7 +17,9 @@ public struct FilterCriteria: Equatable, Sendable, Hashable {
         orientations: Set<MediaOrientation> = [],
         dateRange: DateRange = DateRange(),
         requireLocation: Bool = false,
+        screenshotsOnly: Bool = false,
         cities: Set<String> = [],
+        locationKeys: Set<String> = [],
         colors: Set<ColorBucket> = [],
         faceClusterIDs: Set<String> = [],
         vibes: Set<Vibe> = []
@@ -24,7 +28,9 @@ public struct FilterCriteria: Equatable, Sendable, Hashable {
         self.orientations = orientations
         self.dateRange = dateRange
         self.requireLocation = requireLocation
+        self.screenshotsOnly = screenshotsOnly
         self.cities = cities
+        self.locationKeys = locationKeys
         self.colors = colors
         self.faceClusterIDs = faceClusterIDs
         self.vibes = vibes
@@ -35,14 +41,16 @@ public struct FilterCriteria: Equatable, Sendable, Hashable {
             && orientations.isEmpty
             && dateRange.isUnbounded
             && !requireLocation
+            && !screenshotsOnly
             && cities.isEmpty
+            && locationKeys.isEmpty
             && colors.isEmpty
             && faceClusterIDs.isEmpty
             && vibes.isEmpty
     }
 
     public var needsAnalysis: Bool {
-        !cities.isEmpty || !colors.isEmpty || !faceClusterIDs.isEmpty || !vibes.isEmpty
+        !cities.isEmpty || !locationKeys.isEmpty || !colors.isEmpty || !faceClusterIDs.isEmpty || !vibes.isEmpty
     }
 
     public mutating func toggleKind(_ kind: MediaKind) {
@@ -69,12 +77,39 @@ public struct FilterCriteria: Equatable, Sendable, Hashable {
         }
     }
 
+    public mutating func toggleScreenshotsOnly() {
+        screenshotsOnly.toggle()
+    }
+
     public mutating func toggleCity(_ city: String) {
         if cities.contains(city) {
             cities.remove(city)
         } else {
             cities.insert(city)
         }
+    }
+
+    public mutating func toggleLocationKey(_ key: String) {
+        if locationKeys.contains(key) {
+            locationKeys.remove(key)
+        } else {
+            locationKeys.insert(key)
+        }
+    }
+
+    public mutating func togglePlace(_ cluster: LocationCluster) {
+        if let city = cluster.city, !city.isEmpty {
+            toggleCity(city)
+        } else {
+            toggleLocationKey(cluster.id)
+        }
+    }
+
+    public func isPlaceSelected(_ cluster: LocationCluster) -> Bool {
+        if let city = cluster.city, !city.isEmpty {
+            return cities.contains(city)
+        }
+        return locationKeys.contains(cluster.id)
     }
 
     public mutating func toggleFace(_ clusterID: String) {
