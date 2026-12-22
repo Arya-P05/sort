@@ -41,15 +41,21 @@ public struct TriageQueue: Equatable, Sendable {
     }
 
     public var remainingCount: Int {
-        max(0, assetIDs.count - index)
+        assetIDs.reduce(0) { count, id in
+            count + (isDecided(id) ? 0 : 1)
+        }
+    }
+
+    public var decidedCount: Int {
+        max(0, assetIDs.count - remainingCount)
     }
 
     public var isFinished: Bool {
-        currentID == nil
+        remainingCount == 0
     }
 
     public var decidedIDs: Set<String> {
-        Set(keptIDs).union(stagedDeleteIDs)
+        Set(keptIDs).union(stagedDeleteIDs).union(groupedIDs)
     }
 
     public func isDecided(_ assetID: String) -> Bool {
@@ -72,7 +78,7 @@ public struct TriageQueue: Equatable, Sendable {
             }
         }
         index += 1
-        skipDecidedItems()
+        advanceToNextUndecided()
     }
 
     @discardableResult
@@ -121,5 +127,21 @@ public struct TriageQueue: Equatable, Sendable {
         while let id = currentID, isDecided(id) {
             index += 1
         }
+    }
+
+    public mutating func advanceToNextUndecided() {
+        guard !assetIDs.isEmpty else {
+            index = 0
+            return
+        }
+        let start = min(max(index, 0), assetIDs.count)
+        for offset in 0..<assetIDs.count {
+            let candidate = (start + offset) % assetIDs.count
+            if !isDecided(assetIDs[candidate]) {
+                index = candidate
+                return
+            }
+        }
+        index = assetIDs.count
     }
 }
