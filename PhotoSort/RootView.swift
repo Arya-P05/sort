@@ -61,51 +61,52 @@ struct LibraryShell: View {
     @Bindable var model: LibraryViewModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            if model.showProgress {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.08))
-                        Capsule()
-                            .fill(Color.white.opacity(0.7))
-                            .frame(width: max(4, geo.size.width * model.analysisProgress))
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                topBar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 8)
+
+                if model.showProgress {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.08))
+                            Capsule()
+                                .fill(Color.white.opacity(0.7))
+                                .frame(width: max(4, geo.size.width * model.analysisProgress))
+                        }
+                    }
+                    .frame(height: 2)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 6)
+                }
+
+                Group {
+                    switch model.mode {
+                    case .grid:
+                        LibraryGridView(model: model)
+                    case .triage:
+                        TriageView(model: model)
+                    case .queue:
+                        DeleteQueueView(model: model)
                     }
                 }
-                .frame(height: 2)
-                .padding(.horizontal, 12)
-                .padding(.top, 6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
-            FilterBarView(model: model)
-
-            Group {
-                switch model.mode {
-                case .grid:
-                    LibraryGridView(model: model)
-                case .triage:
-                    TriageView(model: model)
-                case .queue:
-                    DeleteQueueView(model: model)
-                }
+            if model.mode != .queue {
+                bottomDock
+                    .padding(.bottom, 10)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            BottomBar(model: model)
+            if model.showFilterSheet {
+                FilterSheetView(model: model)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .background(Theme.background)
-        .fullScreenCover(item: viewerBinding) { record in
-            MediaViewer(model: model, startID: record.id)
-        }
-        .sheet(isPresented: $model.showDatePicker) {
-            DateFilterSheet(model: model)
-                .presentationDetents([.height(168)])
-                .presentationBackground(Color.black)
-        }
-        .sheet(isPresented: $model.showPlaces) {
-            PlaceFilterSheet(model: model)
-                .presentationDetents([.medium])
-                .presentationBackground(Color.black)
-        }
+        .animation(.easeOut(duration: 0.22), value: model.showFilterSheet)
         .sheet(isPresented: $model.showAlbumPicker) {
             AlbumPickerView(model: model)
                 .presentationDetents([.medium, .large])
@@ -115,6 +116,9 @@ struct LibraryShell: View {
             DriveStubView()
                 .presentationDetents([.height(180)])
                 .presentationBackground(Color.black)
+                .onDisappear {
+                    model.sourceTab = .photos
+                }
         }
         .confirmationDialog("Delete", isPresented: $model.confirmDelete, titleVisibility: .hidden) {
             Button("Delete \(model.staging.count)", role: .destructive) {
@@ -124,70 +128,182 @@ struct LibraryShell: View {
         }
     }
 
-    private var viewerBinding: Binding<MediaRecord?> {
-        Binding(
-            get: {
-                guard let id = model.viewerID else { return nil }
-                return model.records.first { $0.id == id }
-            },
-            set: { model.viewerID = $0?.id }
-        )
-    }
-}
-
-struct BottomBar: View {
-    @Bindable var model: LibraryViewModel
-
-    var body: some View {
-        HStack(spacing: 18) {
-            IconButton(systemName: "square.grid.3x3", active: model.mode == .grid) {
-                model.mode = .grid
-            }
-            IconButton(systemName: "rectangle.portrait.on.rectangle.portrait", active: model.mode == .triage) {
-                model.enterTriage()
-            }
-            ZStack(alignment: .topTrailing) {
-                IconButton(systemName: "trash", active: model.mode == .queue, tint: model.staging.isEmpty ? Theme.icon : Theme.danger) {
-                    model.mode = .queue
+    @ViewBuilder
+    private var topBar: some View {
+        switch model.mode {
+        case .triage:
+            HStack {
+                CircleIconButton(systemName: "square.grid.2x2") {
+                    model.exitTriage()
                 }
-                if model.staging.count > 0 {
-                    Text("\(model.staging.count)")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(Theme.danger)
-                        .clipShape(Capsule())
-                        .offset(x: 6, y: -4)
+                Spacer()
+                Text(triageIndexLabel)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.muted)
+                Spacer()
+                TrashCapsule(count: model.staging.count, sizeLabel: model.stagedSizeLabel) {
+                    model.openQueue()
                 }
             }
-            if model.auth == .limited {
-                IconButton(systemName: "plus") {
-                    PhotoLibraryService.presentLimitedLibraryPicker()
+        case .queue:
+            HStack {
+                CircleIconButton(systemName: "square.grid.2x2") {
+                    model.mode = .grid
+                }
+                Spacer()
+                Text("\(model.staging.count)")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Theme.muted)
+                Spacer()
+                CircleIconButton(systemName: "xmark") {
+                    model.mode = .grid
                 }
             }
-            Spacer()
-            if model.selecting {
-                IconButton(systemName: "folder") {
-                    model.groupSelected()
-                }
-                IconButton(systemName: "trash", tint: Theme.danger) {
-                    model.stageSelected()
-                }
-                IconButton(systemName: "xmark") {
-                    model.toggleSelectMode()
-                }
-            } else {
-                IconButton(systemName: "checkmark.circle") {
-                    model.toggleSelectMode()
-                }
-                IconButton(systemName: "cloud") {
-                    model.showDriveStub = true
+        case .grid:
+            HStack {
+                if model.selecting {
+                    SourceToggle(
+                        selected: model.sourceTab,
+                        photosConnected: model.auth == .allowed || model.auth == .limited,
+                        driveConnected: model.drive.isAvailable
+                    ) { model.selectSource($0) }
+                    Spacer()
+                    Text("\(model.selectedIDs.count)")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.white)
+                    Spacer()
+                    CircleIconButton(systemName: "xmark") {
+                        model.exitSelectMode()
+                    }
+                } else {
+                    SourceToggle(
+                        selected: model.sourceTab,
+                        photosConnected: false,
+                        driveConnected: false
+                    ) { model.selectSource($0) }
+                    Spacer()
+                    Text(formattedCount(model.filtered.count))
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.muted)
+                    Spacer()
+                    HStack(spacing: 8) {
+                        CircleIconButton(systemName: "square.grid.2x2") {
+                            model.cycleGridDensity()
+                        }
+                        CircleIconButton(systemName: "arrow.up.arrow.down") {
+                            model.toggleSort()
+                        }
+                    }
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(Color.black)
+    }
+
+    @ViewBuilder
+    private var bottomDock: some View {
+        if model.mode == .triage {
+            FloatingDock {
+                HStack(spacing: 16) {
+                    CircleIconButton(systemName: "arrow.uturn.backward", fill: .clear, bordered: false) {
+                        model.undoTriage()
+                    }
+                    CircleIconButton(
+                        systemName: "trash",
+                        fill: Theme.dangerSoft,
+                        tint: Color(red: 1.0, green: 0.45, blue: 0.42),
+                        bordered: false
+                    ) {
+                        model.triageDecide(.delete)
+                    }
+                    CircleIconButton(systemName: "folder.badge.plus", fill: .clear, bordered: false) {
+                        model.triageDecide(.group)
+                    }
+                    Button {
+                        model.triageDecide(.keep)
+                    } label: {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.black)
+                            .frame(width: 40, height: 40)
+                            .background(Color.white)
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        } else if model.selecting {
+            HStack {
+                FloatingDock {
+                    HStack(spacing: 14) {
+                        CircleIconButton(systemName: "folder.badge.plus", fill: .clear, bordered: false) {
+                            model.groupSelected()
+                        }
+                        CircleIconButton(
+                            systemName: "trash",
+                            fill: Theme.dangerSoft,
+                            tint: Color(red: 1.0, green: 0.45, blue: 0.42),
+                            bordered: false
+                        ) {
+                            model.stageSelected()
+                        }
+                    }
+                }
+                Spacer()
+                TrashCapsule(count: model.staging.count, sizeLabel: model.stagedSizeLabel) {
+                    model.openQueue()
+                }
+            }
+            .padding(.horizontal, 16)
+        } else if model.mode == .grid {
+            FloatingDock {
+                HStack(spacing: 16) {
+                    ZStack(alignment: .topTrailing) {
+                        CircleIconButton(systemName: "slider.horizontal.3", fill: .clear, bordered: false) {
+                            model.openFilterSheet()
+                        }
+                        if model.filtersActive {
+                            Circle()
+                                .fill(Color.white)
+                                .frame(width: 6, height: 6)
+                                .offset(x: 1, y: 1)
+                        }
+                    }
+                    CircleIconButton(systemName: "rectangle.portrait.on.rectangle.portrait", fill: .clear, bordered: false) {
+                        model.enterTriage()
+                    }
+                    CircleIconButton(systemName: "checkmark.circle", fill: .clear, bordered: false) {
+                        model.toggleSelectMode()
+                    }
+                    Rectangle()
+                        .fill(Theme.hairline)
+                        .frame(width: 1, height: 22)
+                    Button {
+                        model.openQueue()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "trash")
+                            if model.staging.count > 0 {
+                                Text("\(model.staging.count)")
+                                    .font(.system(size: 13, weight: .semibold))
+                            }
+                        }
+                        .foregroundStyle(Color(red: 1.0, green: 0.38, blue: 0.36))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var triageIndexLabel: String {
+        let total = max(model.filtered.count, 1)
+        let current = min(model.triage.index + 1, total)
+        return "\(current) / \(model.filtered.count)"
+    }
+
+    private func formattedCount(_ value: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
     }
 }
