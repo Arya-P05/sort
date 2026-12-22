@@ -37,4 +37,37 @@ final class FaceClustererTests: XCTestCase {
         XCTAssertEqual(first, second)
         XCTAssertEqual(clusterer.summaries().first?.memberCount, 1)
     }
+
+    func testExemplarMatchingGroupsSamePersonAcrossSlightDrift() {
+        var clusterer = FaceClusterer(threshold: 0.18)
+        clusterer.assign(FaceSample(id: "a1#0", assetID: "a1", vector: [1, 0, 0], quality: 0.4))
+        clusterer.assign(FaceSample(id: "a2#0", assetID: "a2", vector: [0.97, 0.08, 0], quality: 0.6))
+        clusterer.assign(FaceSample(id: "a3#0", assetID: "a3", vector: [0.94, 0.12, 0.02], quality: 0.9))
+        XCTAssertEqual(clusterer.clusterID(containingFace: "a1#0"), clusterer.clusterID(containingFace: "a3#0"))
+        XCTAssertEqual(clusterer.photoCount(for: clusterer.clusterID(containingFace: "a1#0")!), 3)
+    }
+
+    func testSummariesRequireTwoPhotosOnceLibraryIsLarge() {
+        var clusterer = FaceClusterer(threshold: 0.2)
+        clusterer.assign(FaceSample(id: "a1#0", assetID: "a1", vector: [1, 0, 0], quality: 0.8))
+        clusterer.assign(FaceSample(id: "a2#0", assetID: "a2", vector: [0.99, 0.02, 0], quality: 0.7))
+        clusterer.assign(FaceSample(id: "solo#0", assetID: "solo", vector: [0, 1, 0], quality: 0.9))
+
+        let smallLibrary = clusterer.summaries(libraryPhotoCount: 12)
+        XCTAssertEqual(smallLibrary.count, 2)
+
+        let largeLibrary = clusterer.summaries(libraryPhotoCount: 80)
+        XCTAssertEqual(largeLibrary.count, 1)
+        XCTAssertEqual(largeLibrary.first?.memberCount, 2)
+        XCTAssertEqual(largeLibrary.first?.representativeAssetID, "a1")
+    }
+
+    func testHigherQualityFaceBecomesRepresentative() {
+        var clusterer = FaceClusterer(threshold: 0.2)
+        let clusterID = clusterer.assign(FaceSample(id: "a1#0", assetID: "a1", vector: [1, 0], quality: 0.3))
+        clusterer.assign(FaceSample(id: "a2#0", assetID: "a2", vector: [0.99, 0.01], quality: 0.95))
+        XCTAssertEqual(clusterer.summaries().first?.representativeAssetID, "a2")
+        XCTAssertTrue(clusterer.shouldReplaceRepresentative(clusterID: clusterID, quality: 0.99))
+        XCTAssertFalse(clusterer.shouldReplaceRepresentative(clusterID: clusterID, quality: 0.5))
+    }
 }
