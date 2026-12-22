@@ -42,21 +42,21 @@ final class FilterEngineTests: XCTestCase {
         [
             "p1": AnalysisSnapshot(
                 color: .blue,
-                vibes: [.outdoor, .beach],
+                vibes: [.film, .warm],
                 faceClusterIDs: ["c1"],
                 city: "San Francisco",
                 region: "CA"
             ),
             "v1": AnalysisSnapshot(
                 color: .black,
-                vibes: [.night],
+                vibes: [.night, .motion],
                 faceClusterIDs: [],
                 city: nil,
                 region: nil
             ),
             "p2": AnalysisSnapshot(
                 color: .orange,
-                vibes: [.city, .people],
+                vibes: [.warm, .film],
                 faceClusterIDs: ["c2"],
                 city: "New York",
                 region: "NY"
@@ -111,7 +111,7 @@ final class FilterEngineTests: XCTestCase {
         criteria.kinds = [.photo]
         criteria.colors = [.orange]
         criteria.faceClusterIDs = ["c2"]
-        criteria.vibes = [.city]
+        criteria.vibes = [.warm]
         let result = FilterEngine.apply(records: records, analysis: analysis, criteria: criteria)
         XCTAssertEqual(result.map(\.id), ["p2"])
     }
