@@ -124,12 +124,6 @@ struct LibraryShell: View {
                     model.sourceTab = .photos
                 }
         }
-        .confirmationDialog("Delete", isPresented: $model.confirmDelete, titleVisibility: .hidden) {
-            Button("Delete \(model.staging.count)", role: .destructive) {
-                Task { await model.commitDeletes() }
-            }
-            Button("Cancel", role: .cancel) {}
-        }
     }
 
     @ViewBuilder
