@@ -40,17 +40,18 @@ struct MediaViewer: View {
 
             VStack {
                 HStack {
-                    IconButton(systemName: "xmark") { dismiss() }
+                    CircleIconButton(systemName: "xmark") { dismiss() }
                     Spacer()
                     if let record = items.first(where: { $0.id == currentID }) {
-                        IconButton(systemName: "folder") {
+                        CircleIconButton(systemName: "folder") {
                             model.beginGroup(ids: [record.id])
                         }
-                        IconButton(
+                        CircleIconButton(
                             systemName: model.staging.contains(record.id) ? "trash.fill" : "trash",
                             tint: Theme.danger
                         ) {
                             model.staging.toggle(record.id)
+                            model.refreshStagedBytes()
                         }
                     }
                 }
