@@ -18,6 +18,11 @@ enum AuthGate {
     case denied
 }
 
+enum LibrarySourceTab {
+    case photos
+    case drive
+}
+
 @MainActor
 @Observable
 final class LibraryViewModel {
@@ -26,6 +31,7 @@ final class LibraryViewModel {
     var assets: [String: PHAsset] = [:]
     var analysis: [String: AnalysisSnapshot] = [:]
     var criteria = FilterCriteria()
+    var draftCriteria = FilterCriteria()
     var mode: LibraryMode = .grid
     var selecting = false
     var selectedIDs: Set<String> = []
@@ -37,9 +43,7 @@ final class LibraryViewModel {
     var places: [PlaceSummary] = []
     var analyzedCount = 0
     var analysisTotal = 0
-    var viewerID: String?
-    var showDatePicker = false
-    var showPlaces = false
+    var showFilterSheet = false
     var showAlbumPicker = false
     var pendingGroupIDs: [String] = []
     var lastAlbumID: String?
@@ -47,6 +51,12 @@ final class LibraryViewModel {
     var showDriveStub = false
     var confirmDelete = false
     var errorMessage: String?
+    var sourceTab: LibrarySourceTab = .photos
+    var gridColumns = 3
+    var sortNewestFirst = true
+    var stagedBytes: Int64 = 0
+    var byteSizes: [String: Int64] = [:]
+    var showAllFaces = false
 
     private let observer = LibraryChangeObserver()
     private let engine = AnalysisEngine()
@@ -54,7 +64,14 @@ final class LibraryViewModel {
     private var started = false
 
     var filtered: [MediaRecord] {
-        FilterEngine.apply(records: records, analysis: analysis, criteria: criteria)
+        LibrarySort.apply(
+            FilterEngine.apply(records: records, analysis: analysis, criteria: criteria),
+            newestFirst: sortNewestFirst
+        )
+    }
+
+    var draftMatchCount: Int {
+        FilterEngine.apply(records: records, analysis: analysis, criteria: draftCriteria).count
     }
 
     var analysisProgress: Double {
@@ -64,6 +81,16 @@ final class LibraryViewModel {
 
     var showProgress: Bool {
         analysisTotal > 0 && analyzedCount < analysisTotal
+    }
+
+    var filtersActive: Bool { !criteria.isEmpty }
+
+    var stagedSizeLabel: String {
+        ByteFormat.compact(stagedBytes)
+    }
+
+    var histogramBuckets: [HistogramBucket] {
+        DateHistogram.monthBuckets(dates: records.compactMap(\.createdAt))
     }
 
     func start() async {
@@ -105,6 +132,7 @@ final class LibraryViewModel {
         staging = DeleteStaging(ids: staging.ids.filter { visible.contains($0) })
         selectedIDs = selectedIDs.intersection(visible)
         rebuildTriage()
+        refreshStagedBytes()
         Task {
             await AnalysisStore.shared.prune(keeping: visible)
         }
@@ -142,7 +170,8 @@ final class LibraryViewModel {
 
     func loadFaceCrops(_ clusters: [FaceClusterSummary]) async {
         var crops: [String: UIImage] = faceCrops
-        for cluster in clusters.prefix(24) {
+        let limit = showAllFaces ? clusters.count : 12
+        for cluster in clusters.prefix(limit) {
             if crops[cluster.id] == nil {
                 crops[cluster.id] = await AnalysisStore.shared.faceCrop(clusterID: cluster.id)
             }
@@ -155,6 +184,12 @@ final class LibraryViewModel {
         if !selecting {
             selectedIDs.removeAll()
         }
+        mode = .grid
+    }
+
+    func exitSelectMode() {
+        selecting = false
+        selectedIDs.removeAll()
     }
 
     func toggleSelection(_ id: String) {
@@ -168,15 +203,17 @@ final class LibraryViewModel {
     func stageSelected() {
         staging.stage(contentsOf: Array(selectedIDs))
         selectedIDs.removeAll()
-        selecting = false
+        refreshStagedBytes()
     }
 
     func stage(_ id: String) {
         staging.stage(id)
+        refreshStagedBytes()
     }
 
     func unstage(_ id: String) {
         staging.unstage(id)
+        refreshStagedBytes()
     }
 
     func beginGroup(ids: [String]) {
@@ -220,13 +257,26 @@ final class LibraryViewModel {
         }
     }
 
-    func enterTriage() {
+    func enterTriage(startingAt id: String? = nil) {
+        selecting = false
+        selectedIDs.removeAll()
         mode = .triage
         rebuildTriage()
+        if let id {
+            triage.seek(to: id)
+        }
+    }
+
+    func exitTriage() {
+        mode = .grid
     }
 
     func rebuildTriage() {
+        let current = triage.currentID
         triage = TriageQueue(assetIDs: filtered.map(\.id))
+        if mode == .triage, let current {
+            triage.seek(to: current)
+        }
     }
 
     func triageDecide(_ decision: TriageDecision) {
@@ -235,6 +285,7 @@ final class LibraryViewModel {
         switch decision {
         case .delete:
             staging.stage(id)
+            refreshStagedBytes()
         case .keep:
             break
         case .group:
@@ -244,14 +295,59 @@ final class LibraryViewModel {
                 beginGroup(ids: [id])
             }
         }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
     func undoTriage() {
         guard let action = triage.undo() else { return }
         if action.decision == .delete {
             staging.unstage(action.assetID)
+            refreshStagedBytes()
         }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    func openFilterSheet() {
+        draftCriteria = criteria
+        showFilterSheet = true
+    }
+
+    func applyDraftFilters() {
+        criteria = draftCriteria
+        showFilterSheet = false
+        rebuildTriage()
+    }
+
+    func clearAndCloseFilters() {
+        draftCriteria.reset()
+        criteria.reset()
+        showFilterSheet = false
+        rebuildTriage()
+    }
+
+    func cycleGridDensity() {
+        switch gridColumns {
+        case 3: gridColumns = 4
+        case 4: gridColumns = 2
+        default: gridColumns = 3
+        }
+    }
+
+    func toggleSort() {
+        sortNewestFirst.toggle()
+        rebuildTriage()
+    }
+
+    func selectSource(_ tab: LibrarySourceTab) {
+        sourceTab = tab
+        if tab == .drive {
+            showDriveStub = true
+        }
+    }
+
+    func openQueue() {
+        mode = .queue
+        selecting = false
     }
 
     func commitDeletes() async {
@@ -260,7 +356,9 @@ final class LibraryViewModel {
         do {
             try await PhotoLibraryService.delete(assets: assets)
             staging.clear()
+            stagedBytes = 0
             confirmDelete = false
+            mode = .grid
             reloadLibrary()
             startAnalysis()
         } catch {
@@ -271,6 +369,21 @@ final class LibraryViewModel {
     func openSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(url)
+    }
+
+    func refreshStagedBytes() {
+        var total: Int64 = 0
+        for id in staging.ids {
+            if let cached = byteSizes[id] {
+                total += cached
+                continue
+            }
+            guard let asset = assets[id] else { continue }
+            let size = PhotoLibraryService.byteSize(of: asset)
+            byteSizes[id] = size
+            total += size
+        }
+        stagedBytes = total
     }
 
     private func addSingle(_ id: String, to albumID: String) async {
