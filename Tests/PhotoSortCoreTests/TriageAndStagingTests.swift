@@ -21,6 +21,52 @@ final class TriageAndStagingTests: XCTestCase {
         XCTAssertTrue(queue.keptIDs.isEmpty)
     }
 
+    func testTriageSkipsKeptAndDeletedItems() {
+        var queue = TriageQueue(assetIDs: ["a", "b", "c", "d", "e"])
+        queue.apply(.keep)
+        queue.apply(.delete)
+        XCTAssertEqual(queue.currentID, "c")
+        XCTAssertEqual(queue.keptIDs, ["a"])
+        XCTAssertEqual(queue.stagedDeleteIDs, ["b"])
+
+        queue.restoreDecisions(keptIDs: queue.keptIDs, stagedDeleteIDs: queue.stagedDeleteIDs)
+        queue.seekToFirstUndecided()
+        XCTAssertEqual(queue.currentID, "c")
+
+        queue.seek(to: "d")
+        XCTAssertEqual(queue.currentID, "d")
+        queue.apply(.keep)
+        XCTAssertEqual(queue.currentID, "e")
+        XCTAssertTrue(queue.keptIDs.contains("d"))
+    }
+
+    func testTriageOpensTappedDecidedItemThenSkipsLaterDecisions() {
+        var queue = TriageQueue(assetIDs: ["a", "b", "c", "d"])
+        queue.restoreDecisions(keptIDs: ["a", "c"], stagedDeleteIDs: ["b"])
+        queue.seek(to: "a")
+        XCTAssertEqual(queue.currentID, "a")
+
+        queue.apply(.keep)
+        XCTAssertEqual(queue.currentID, "d")
+        XCTAssertEqual(Set(queue.keptIDs), Set(["a", "c"]))
+        XCTAssertEqual(queue.stagedDeleteIDs, ["b"])
+    }
+
+    func testUndoMakesSkippedItemUndecidedAgain() {
+        var queue = TriageQueue(assetIDs: ["a", "b", "c"])
+        queue.apply(.keep)
+        XCTAssertEqual(queue.currentID, "b")
+        XCTAssertTrue(queue.isDecided("a"))
+
+        queue.undo()
+        XCTAssertEqual(queue.currentID, "a")
+        XCTAssertFalse(queue.isDecided("a"))
+        XCTAssertTrue(queue.keptIDs.isEmpty)
+
+        queue.seekToFirstUndecided()
+        XCTAssertEqual(queue.currentID, "a")
+    }
+
     func testDeleteStagingToggleAndCount() {
         var staging = DeleteStaging()
         staging.stage("a")
