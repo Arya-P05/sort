@@ -306,9 +306,12 @@ struct LibraryShell: View {
     }
 
     private var triageIndexLabel: String {
-        let total = max(model.filtered.count, 1)
-        let current = min(model.triage.index + 1, total)
-        return "\(current) / \(model.filtered.count)"
+        let total = model.filtered.count
+        if model.triage.isFinished || total == 0 {
+            return "\(total) / \(total)"
+        }
+        let current = min(model.triage.index + 1, max(total, 1))
+        return "\(current) / \(total)"
     }
 
     private func formattedCount(_ value: Int) -> String {
