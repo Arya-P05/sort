@@ -8,21 +8,25 @@ final class VibeMapperTests: XCTestCase {
         XCTAssertTrue(vibes.contains(.night))
     }
 
-    func testLabelsMapToExpectedVibes() {
+    func testFilmAndMotionLabels() {
         let metrics = SceneMetrics(brightness: 0.6, warmth: 0.1, saturation: 0.4, contrast: 0.5)
         let vibes = VibeMapper.vibes(
-            labels: ["beach", "ocean", "person"],
+            labels: ["cinema", "running"],
             metrics: metrics,
-            faceCount: 1
+            faceCount: 0
         )
-        XCTAssertTrue(vibes.contains(.beach))
-        XCTAssertTrue(vibes.contains(.people))
+        XCTAssertTrue(vibes.contains(.film))
+        XCTAssertTrue(vibes.contains(.motion))
     }
 
-    func testFoodAndIndoorLabels() {
+    func testWarmFromWarmthMetric() {
         let metrics = SceneMetrics(brightness: 0.5, warmth: 0.2, saturation: 0.4, contrast: 0.4)
-        XCTAssertTrue(VibeMapper.vibes(labels: ["pizza", "food"], metrics: metrics, faceCount: 0).contains(.food))
-        XCTAssertTrue(VibeMapper.vibes(labels: ["indoor", "kitchen"], metrics: metrics, faceCount: 0).contains(.indoor))
+        XCTAssertTrue(VibeMapper.vibes(labels: [], metrics: metrics, faceCount: 0).contains(.warm))
+    }
+
+    func testVideoMapsToMotion() {
+        let metrics = SceneMetrics(brightness: 0.5, warmth: 0, saturation: 0.4, contrast: 0.4)
+        XCTAssertTrue(VibeMapper.vibes(labels: [], metrics: metrics, faceCount: 0, isVideo: true).contains(.motion))
     }
 
     func testMinimalFromLowSaturationAndContrast() {
@@ -40,7 +44,8 @@ final class VibeMapperTests: XCTestCase {
         XCTAssertGreaterThan(metrics.contrast, 0.9)
     }
 
-    func testEveryVibeHasASymbol() {
+    func testEveryVibeHasASymbolAndTitle() {
+        XCTAssertEqual(Vibe.allCases.map(\.title), ["night", "film", "warm", "minimal", "motion"])
         for vibe in Vibe.allCases {
             XCTAssertFalse(vibe.symbolName.isEmpty)
         }
