@@ -6,9 +6,9 @@ struct DeleteQueueView: View {
     @Bindable var model: LibraryViewModel
 
     private let columns = [
-        GridItem(.flexible(), spacing: 1),
-        GridItem(.flexible(), spacing: 1),
-        GridItem(.flexible(), spacing: 1)
+        GridItem(.flexible(), spacing: 2),
+        GridItem(.flexible(), spacing: 2),
+        GridItem(.flexible(), spacing: 2)
     ]
 
     var body: some View {
@@ -21,26 +21,30 @@ struct DeleteQueueView: View {
                 Spacer()
             } else {
                 ScrollView {
-                    LazyVGrid(columns: columns, spacing: 1) {
+                    LazyVGrid(columns: columns, spacing: 2) {
                         ForEach(model.staging.ids, id: \.self) { id in
                             if let record = model.records.first(where: { $0.id == id }) {
                                 QueueCell(model: model, record: record)
                             }
                         }
                     }
+                    .padding(.bottom, 88)
                 }
                 Button {
                     model.confirmDelete = true
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "trash")
-                        Text("\(model.staging.count)")
+                        Text("\(model.staging.count) · \(model.stagedSizeLabel)")
                             .font(.system(size: 15, weight: .semibold))
                     }
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 14)
                     .background(Theme.danger)
+                    .clipShape(Capsule())
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
                 }
                 .buttonStyle(.plain)
             }
@@ -68,8 +72,12 @@ struct QueueCell: View {
                 Button {
                     model.unstage(record.id)
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.white)
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.black)
+                        .frame(width: 20, height: 20)
+                        .background(Color.white)
+                        .clipShape(Circle())
                         .padding(6)
                 }
                 .buttonStyle(.plain)
