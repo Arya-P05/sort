@@ -2,24 +2,20 @@ import Foundation
 
 public enum Vibe: String, Codable, Sendable, Hashable, CaseIterable {
     case night
-    case outdoor
-    case city
-    case beach
-    case food
-    case indoor
-    case people
+    case film
+    case warm
     case minimal
+    case motion
+
+    public var title: String { rawValue }
 
     public var symbolName: String {
         switch self {
         case .night: return "moon.stars"
-        case .outdoor: return "leaf"
-        case .city: return "building.2"
-        case .beach: return "water.waves"
-        case .food: return "fork.knife"
-        case .indoor: return "house"
-        case .people: return "person.2"
+        case .film: return "film"
+        case .warm: return "sun.max"
         case .minimal: return "square"
+        case .motion: return "figure.run"
         }
     }
 }
@@ -68,34 +64,18 @@ public enum VibeMapper {
     private static let nightLabels: Set<String> = [
         "night", "nightlife", "moon", "moonlight", "dark", "stars"
     ]
-    private static let outdoorLabels: Set<String> = [
-        "outdoor", "nature", "landscape", "mountain", "forest", "tree",
-        "plant", "sky", "grass", "field", "park", "sunset", "sunrise", "flower"
+    private static let filmLabels: Set<String> = [
+        "film", "cinema", "movie", "theater", "theatre", "screen"
     ]
-    private static let cityLabels: Set<String> = [
-        "city", "building", "street", "architecture", "skyscraper",
-        "urban", "downtown", "road", "bridge", "tower"
-    ]
-    private static let beachLabels: Set<String> = [
-        "beach", "ocean", "sea", "lake", "water", "coast", "swimming",
-        "pool", "river", "waterfall", "surf"
-    ]
-    private static let foodLabels: Set<String> = [
-        "food", "meal", "fruit", "dessert", "drink", "restaurant",
-        "cuisine", "dish", "bread", "cake", "coffee"
-    ]
-    private static let indoorLabels: Set<String> = [
-        "indoor", "room", "furniture", "interior", "kitchen", "bedroom",
-        "office", "living_room", "table"
-    ]
-    private static let peopleLabels: Set<String> = [
-        "person", "people", "crowd", "portrait", "face", "selfie", "child"
+    private static let motionLabels: Set<String> = [
+        "sport", "sports", "running", "dance", "action", "skate", "surf", "bicycle"
     ]
 
     public static func vibes(
         labels: [String],
         metrics: SceneMetrics,
-        faceCount: Int
+        faceCount: Int,
+        isVideo: Bool = false
     ) -> Set<Vibe> {
         let normalized = Set(labels.map { $0.lowercased().replacingOccurrences(of: " ", with: "_") })
         var result: Set<Vibe> = []
@@ -103,34 +83,27 @@ public enum VibeMapper {
         if !normalized.isDisjoint(with: nightLabels) || metrics.brightness < 0.18 {
             result.insert(.night)
         }
-        if !normalized.isDisjoint(with: outdoorLabels) {
-            result.insert(.outdoor)
+        if !normalized.isDisjoint(with: filmLabels) || (metrics.contrast > 0.55 && metrics.saturation < 0.45) {
+            result.insert(.film)
         }
-        if !normalized.isDisjoint(with: cityLabels) {
-            result.insert(.city)
-        }
-        if !normalized.isDisjoint(with: beachLabels) {
-            result.insert(.beach)
-        }
-        if !normalized.isDisjoint(with: foodLabels) {
-            result.insert(.food)
-        }
-        if !normalized.isDisjoint(with: indoorLabels) {
-            result.insert(.indoor)
-        }
-        if faceCount > 0 || !normalized.isDisjoint(with: peopleLabels) {
-            result.insert(.people)
+        if metrics.warmth > 0.12 {
+            result.insert(.warm)
         }
         if metrics.saturation < 0.18 && metrics.contrast < 0.35 && faceCount == 0 {
             result.insert(.minimal)
+        }
+        if isVideo || !normalized.isDisjoint(with: motionLabels) {
+            result.insert(.motion)
         }
         if result.isEmpty {
             if metrics.brightness < 0.22 {
                 result.insert(.night)
             } else if metrics.saturation < 0.2 {
                 result.insert(.minimal)
+            } else if metrics.warmth > 0.04 {
+                result.insert(.warm)
             } else {
-                result.insert(.outdoor)
+                result.insert(.film)
             }
         }
         return result
