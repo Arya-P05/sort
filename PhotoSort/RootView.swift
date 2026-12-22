@@ -145,6 +145,12 @@ struct LibraryShell: View {
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(Theme.muted)
                 Spacer()
+                if let id = model.triage.currentID,
+                   let record = model.records.first(where: { $0.id == id }) {
+                    CircleIconButton(systemName: record.isFavorite ? "heart.fill" : "heart") {
+                        model.toggleFavorite(id: id)
+                    }
+                }
                 TrashCapsule(count: model.staging.count, sizeLabel: model.stagedSizeLabel) {
                     model.openQueue()
                 }
