@@ -1,3 +1,5 @@
+import CoreLocation
+import MapKit
 import SwiftUI
 import UIKit
 import PhotoSortCore
@@ -17,6 +19,7 @@ struct FilterSheetView: View {
                     model.showFilterSheet = false
                 }
 
+            ScrollView(showsIndicators: false) {
             VStack(spacing: 16) {
                 Capsule()
                     .fill(Color.white.opacity(0.28))
@@ -24,13 +27,13 @@ struct FilterSheetView: View {
                     .padding(.top, 8)
 
                 HStack {
-                    SegmentToggle(
-                        leftIcon: "photo",
-                        rightIcon: "play.fill",
-                        leftActive: model.draftCriteria.kinds.contains(.photo),
-                        rightActive: model.draftCriteria.kinds.contains(.video),
-                        onLeft: { toggleDraftKind(.photo) },
-                        onRight: { toggleDraftKind(.video) }
+                    FormatFilterToggle(
+                        photoActive: model.draftCriteria.kinds.contains(.photo),
+                        videoActive: model.draftCriteria.kinds.contains(.video),
+                        screenshotsActive: model.draftCriteria.screenshotsOnly,
+                        onPhoto: { toggleDraftKind(.photo) },
+                        onVideo: { toggleDraftKind(.video) },
+                        onScreenshots: { model.draftCriteria.toggleScreenshotsOnly() }
                     )
                     Spacer()
                     SegmentToggle(
@@ -114,9 +117,10 @@ struct FilterSheetView: View {
                 PlaceMapCard(
                     places: model.places,
                     records: model.records,
-                    selected: model.draftCriteria.cities
-                ) { city in
-                    model.draftCriteria.toggleCity(city)
+                    analysis: model.analysis,
+                    criteria: model.draftCriteria
+                ) { cluster in
+                    model.draftCriteria.togglePlace(cluster)
                 }
 
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -168,6 +172,7 @@ struct FilterSheetView: View {
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 10)
+            }
             .background(Color(white: 0.07))
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
             .padding(.horizontal, 0)
@@ -335,75 +340,175 @@ struct DateHistogramSlider: View {
     }
 }
 
+struct FormatFilterToggle: View {
+    var photoActive: Bool
+    var videoActive: Bool
+    var screenshotsActive: Bool
+    let onPhoto: () -> Void
+    let onVideo: () -> Void
+    let onScreenshots: () -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            segment(icon: "photo", active: photoActive, action: onPhoto)
+            segment(icon: "play.fill", active: videoActive, action: onVideo)
+            segment(icon: "iphone", active: screenshotsActive, action: onScreenshots)
+        }
+        .padding(4)
+        .background(Color.white.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Theme.hairline, lineWidth: 1)
+        }
+    }
+
+    private func segment(icon: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(active ? Color.black : Color.white.opacity(0.7))
+                .frame(width: 44, height: 36)
+                .background(active ? Color.white : Color.clear)
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct PlaceMapCard: View {
     let places: [PlaceSummary]
     let records: [MediaRecord]
-    let selected: Set<String>
-    let onToggle: (String) -> Void
+    let analysis: [String: AnalysisSnapshot]
+    let criteria: FilterCriteria
+    let onToggle: (LocationCluster) -> Void
+
+    @State private var camera: MapCameraPosition = .automatic
+
+    private var clusters: [LocationCluster] {
+        FilterEngine.locationClusters(records: records, analysis: analysis)
+    }
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color.white.opacity(0.04))
-            Canvas { context, size in
-                var path = Path()
-                for i in 0..<5 {
-                    let y = size.height * CGFloat(i + 1) / 6
-                    path.move(to: CGPoint(x: 0, y: y))
-                    path.addCurve(
-                        to: CGPoint(x: size.width, y: y + 6),
-                        control1: CGPoint(x: size.width * 0.3, y: y - 10),
-                        control2: CGPoint(x: size.width * 0.7, y: y + 12)
-                    )
-                }
-                context.stroke(path, with: .color(.white.opacity(0.08)), lineWidth: 1)
-
-                let located = records.compactMap { record -> (Double, Double)? in
-                    guard let lat = record.latitude, let lon = record.longitude else { return nil }
-                    return (lat, lon)
-                }
-                guard let minLat = located.map(\.0).min(),
-                      let maxLat = located.map(\.0).max(),
-                      let minLon = located.map(\.1).min(),
-                      let maxLon = located.map(\.1).max() else { return }
-                let latSpan = max(maxLat - minLat, 0.01)
-                let lonSpan = max(maxLon - minLon, 0.01)
-                for point in located.prefix(40) {
-                    let x = CGFloat((point.1 - minLon) / lonSpan) * (size.width - 24) + 12
-                    let y = CGFloat(1 - (point.0 - minLat) / latSpan) * (size.height - 36) + 10
-                    let rect = CGRect(x: x, y: y, width: 5, height: 5)
-                    context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(0.85)))
-                }
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(places.prefix(8)) { place in
-                        let active = selected.contains(place.city)
+        VStack(alignment: .leading, spacing: 10) {
+            Map(position: $camera, interactionModes: [.pan, .zoom]) {
+                ForEach(clusters) { cluster in
+                    Annotation("", coordinate: CLLocationCoordinate2D(latitude: cluster.latitude, longitude: cluster.longitude)) {
                         Button {
-                            onToggle(place.city)
+                            onToggle(cluster)
                         } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "mappin")
-                                    .font(.system(size: 10, weight: .semibold))
-                                Text(PlaceLabel.compact(place.city))
-                                    .font(.system(size: 12, weight: .semibold))
-                            }
-                            .foregroundStyle(active ? Color.black : Color.white.opacity(0.85))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(active ? Color.white : Color.black.opacity(0.45))
-                            .clipShape(Capsule())
+                            Circle()
+                                .fill(criteria.isPlaceSelected(cluster) ? Color.white : Color.white.opacity(0.78))
+                                .frame(
+                                    width: criteria.isPlaceSelected(cluster) ? 14 : 9,
+                                    height: criteria.isPlaceSelected(cluster) ? 14 : 9
+                                )
+                                .overlay {
+                                    Circle().stroke(Color.black.opacity(0.35), lineWidth: 1)
+                                }
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(10)
+            }
+            .mapStyle(.standard(emphasis: .muted))
+            .environment(\.colorScheme, .dark)
+            .frame(height: 156)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Theme.hairline, lineWidth: 1)
+            }
+            .onAppear { fitCamera(animated: false) }
+            .onChange(of: criteria.cities) { _, _ in
+                fitCamera(animated: true)
+            }
+            .onChange(of: criteria.locationKeys) { _, _ in
+                fitCamera(animated: true)
+            }
+
+            if !places.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(places) { place in
+                            let cluster = clusters.first(where: { $0.city == place.city })
+                                ?? LocationCluster(
+                                    id: "city:\(place.city)",
+                                    city: place.city,
+                                    latitude: 0,
+                                    longitude: 0,
+                                    count: place.count,
+                                    assetIDs: []
+                                )
+                            let active = criteria.cities.contains(place.city)
+                            Button {
+                                onToggle(cluster)
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "mappin")
+                                        .font(.system(size: 10, weight: .semibold))
+                                    Text(PlaceLabel.compact(place.city))
+                                        .font(.system(size: 12, weight: .semibold))
+                                }
+                                .foregroundStyle(active ? Color.black : Color.white.opacity(0.85))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(active ? Color.white : Color.white.opacity(0.06))
+                                .clipShape(Capsule())
+                                .overlay {
+                                    Capsule().stroke(active ? Color.clear : Theme.hairline, lineWidth: 1)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
             }
         }
-        .frame(height: 118)
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Theme.hairline, lineWidth: 1)
+    }
+
+    private func fitCamera(animated: Bool) {
+        let selected = clusters.filter { criteria.isPlaceSelected($0) }
+        let targets = selected.isEmpty ? clusters : selected
+        let coordinates = targets.map {
+            CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
         }
+        let next = MapCameraPosition.region(Self.region(fitting: coordinates))
+        if animated {
+            withAnimation(.easeInOut(duration: 0.35)) {
+                camera = next
+            }
+        } else {
+            camera = next
+        }
+    }
+
+    private static func region(fitting coordinates: [CLLocationCoordinate2D]) -> MKCoordinateRegion {
+        guard let first = coordinates.first else {
+            return MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: 20, longitude: 0),
+                span: MKCoordinateSpan(latitudeDelta: 80, longitudeDelta: 80)
+            )
+        }
+        var minLat = first.latitude
+        var maxLat = first.latitude
+        var minLon = first.longitude
+        var maxLon = first.longitude
+        for coordinate in coordinates {
+            minLat = min(minLat, coordinate.latitude)
+            maxLat = max(maxLat, coordinate.latitude)
+            minLon = min(minLon, coordinate.longitude)
+            maxLon = max(maxLon, coordinate.longitude)
+        }
+        return MKCoordinateRegion(
+            center: CLLocationCoordinate2D(
+                latitude: (minLat + maxLat) / 2,
+                longitude: (minLon + maxLon) / 2
+            ),
+            span: MKCoordinateSpan(
+                latitudeDelta: max((maxLat - minLat) * 1.45, 0.05),
+                longitudeDelta: max((maxLon - minLon) * 1.45, 0.05)
+            )
+        )
     }
 }
