@@ -31,7 +31,9 @@
 		00000000000000000000002C /* OrientationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002B /* OrientationTests.swift */; };
 		00000000000000000000002E /* TriageAndStagingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002D /* TriageAndStagingTests.swift */; };
 		000000000000000000000030 /* VibeMapperTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000002F /* VibeMapperTests.swift */; };
+		000000000000000000000053 /* HistogramAndFormatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000054 /* HistogramAndFormatTests.swift */; };
 		00000000000000000000003B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000003A /* Assets.xcassets */; };
+		000000000000000000000055 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000056 /* PrivacyInfo.xcprivacy */; };
 		00000000000000000000004F /* PhotoSortCore in Frameworks */ = {isa = PBXBuildFile; productRef = 00000000000000000000004D /* PhotoSortCore */; };
 		000000000000000000000050 /* PhotoSortCore in Frameworks */ = {isa = PBXBuildFile; productRef = 00000000000000000000004E /* PhotoSortCore */; };
 /* End PBXBuildFile section */
@@ -63,8 +65,10 @@
 		00000000000000000000002B /* OrientationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationTests.swift; sourceTree = "<group>"; };
 		00000000000000000000002D /* TriageAndStagingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TriageAndStagingTests.swift; sourceTree = "<group>"; };
 		00000000000000000000002F /* VibeMapperTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VibeMapperTests.swift; sourceTree = "<group>"; };
+		000000000000000000000054 /* HistogramAndFormatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistogramAndFormatTests.swift; sourceTree = "<group>"; };
 		00000000000000000000003A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		00000000000000000000003C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		000000000000000000000056 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -119,6 +123,7 @@
 				000000000000000000000023 /* TriageView.swift */,
 				00000000000000000000003A /* Assets.xcassets */,
 				00000000000000000000003C /* Info.plist */,
+				000000000000000000000056 /* PrivacyInfo.xcprivacy */,
 			);
 			path = PhotoSort;
 			sourceTree = "<group>";
@@ -132,6 +137,7 @@
 				00000000000000000000002B /* OrientationTests.swift */,
 				00000000000000000000002D /* TriageAndStagingTests.swift */,
 				00000000000000000000002F /* VibeMapperTests.swift */,
+				000000000000000000000054 /* HistogramAndFormatTests.swift */,
 			);
 			path = Tests/PhotoSortCoreTests;
 			sourceTree = "<group>";
@@ -254,6 +260,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				00000000000000000000003B /* Assets.xcassets in Resources */,
+				000000000000000000000055 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -302,6 +309,7 @@
 				00000000000000000000002C /* OrientationTests.swift in Sources */,
 				00000000000000000000002E /* TriageAndStagingTests.swift in Sources */,
 				000000000000000000000030 /* VibeMapperTests.swift in Sources */,
+				000000000000000000000053 /* HistogramAndFormatTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
