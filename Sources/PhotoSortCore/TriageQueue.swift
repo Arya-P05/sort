@@ -88,4 +88,10 @@ public struct TriageQueue: Equatable, Sendable {
         keptIDs.removeAll()
         groupedIDs.removeAll()
     }
+
+    public mutating func seek(to assetID: String) {
+        guard let next = assetIDs.firstIndex(of: assetID) else { return }
+        index = next
+        history.removeAll()
+    }
 }
