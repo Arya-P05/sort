@@ -44,6 +44,9 @@ struct MediaViewer: View {
                     CircleIconButton(systemName: "xmark") { dismiss() }
                     Spacer()
                     if let record = items.first(where: { $0.id == currentID }) {
+                        CircleIconButton(systemName: record.isFavorite ? "heart.fill" : "heart") {
+                            model.toggleFavorite(id: record.id)
+                        }
                         CircleIconButton(systemName: "folder") {
                             model.beginGroup(ids: [record.id])
                         }
