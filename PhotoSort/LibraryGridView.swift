@@ -6,31 +6,28 @@ import PhotoSortCore
 struct LibraryGridView: View {
     @Bindable var model: LibraryViewModel
 
-    private let columns = [
-        GridItem(.flexible(), spacing: 1),
-        GridItem(.flexible(), spacing: 1),
-        GridItem(.flexible(), spacing: 1)
-    ]
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 2), count: model.gridColumns)
+    }
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: columns, spacing: 1) {
+            LazyVGrid(columns: columns, spacing: 2) {
                 ForEach(model.filtered) { record in
                     GridCell(model: model, record: record)
                 }
             }
+            .padding(.bottom, 88)
         }
         .background(Color.black)
-        .onAppear {
-            cacheVisible()
-        }
+        .onAppear { cacheVisible() }
         .onChange(of: model.filtered.map(\.id)) { _, _ in
             cacheVisible()
         }
     }
 
     private func cacheVisible() {
-        let assets = model.filtered.prefix(80).compactMap { model.assets[$0.id] }
+        let assets = model.filtered.prefix(90).compactMap { model.assets[$0.id] }
         ThumbnailStore.shared.startCaching(assets: Array(assets), side: 140)
     }
 }
@@ -40,6 +37,9 @@ struct GridCell: View {
     let record: MediaRecord
     @State private var image: UIImage?
     @State private var requestID: PHImageRequestID = PHInvalidImageRequestID
+
+    private var selected: Bool { model.selectedIDs.contains(record.id) }
+    private var staged: Bool { model.staging.contains(record.id) }
 
     var body: some View {
         GeometryReader { geo in
@@ -52,36 +52,46 @@ struct GridCell: View {
                         .frame(width: geo.size.width, height: geo.size.width)
                         .clipped()
                 }
+                if staged {
+                    Color.black.opacity(0.48)
+                }
                 if record.mediaKind == .video {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 9, weight: .bold))
+                    Text(DurationFormat.pill(record.duration))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Color.black.opacity(0.55))
+                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                         .padding(5)
                 }
-                if model.selecting {
-                    Image(systemName: model.selectedIDs.contains(record.id) ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white)
+                if record.isFavorite && !model.selecting {
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 6, height: 6)
                         .padding(6)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
-                if model.staging.contains(record.id) {
-                    Color.black.opacity(0.45)
-                    Image(systemName: "trash")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Theme.danger)
+                if model.selecting {
+                    badge
                         .padding(6)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.width)
             .clipped()
+            .overlay {
+                if selected {
+                    Rectangle()
+                        .stroke(Color.white, lineWidth: 2)
+                }
+            }
             .contentShape(Rectangle())
             .onTapGesture {
                 if model.selecting {
                     model.toggleSelection(record.id)
                 } else {
-                    model.viewerID = record.id
+                    model.enterTriage(startingAt: record.id)
                 }
             }
             .onLongPressGesture {
@@ -95,6 +105,25 @@ struct GridCell: View {
         .onAppear { load(side: 140) }
         .onDisappear {
             ThumbnailStore.shared.cancel(requestID)
+        }
+    }
+
+    @ViewBuilder
+    private var badge: some View {
+        if staged {
+            Image(systemName: "trash")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 20, height: 20)
+                .background(Theme.danger)
+                .clipShape(Circle())
+        } else if selected {
+            Image(systemName: "checkmark")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.black)
+                .frame(width: 20, height: 20)
+                .background(Color.white)
+                .clipShape(Circle())
         }
     }
 
