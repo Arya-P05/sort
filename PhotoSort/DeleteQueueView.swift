@@ -31,7 +31,7 @@ struct DeleteQueueView: View {
                     .padding(.bottom, 88)
                 }
                 Button {
-                    model.confirmDelete = true
+                    Task { await model.commitDeletes() }
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "trash")
