@@ -66,9 +66,9 @@ struct GridCell: View {
                         .padding(5)
                 }
                 if record.isFavorite && !model.selecting {
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: 6, height: 6)
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.92))
                         .padding(6)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
