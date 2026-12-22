@@ -10,6 +10,7 @@ public struct MediaRecord: Identifiable, Hashable, Sendable, Codable {
     public var longitude: Double?
     public var duration: TimeInterval
     public var isFavorite: Bool
+    public var isScreenshot: Bool
 
     public init(
         id: String,
@@ -20,7 +21,8 @@ public struct MediaRecord: Identifiable, Hashable, Sendable, Codable {
         latitude: Double? = nil,
         longitude: Double? = nil,
         duration: TimeInterval = 0,
-        isFavorite: Bool = false
+        isFavorite: Bool = false,
+        isScreenshot: Bool = false
     ) {
         self.id = id
         self.mediaKind = mediaKind
@@ -31,6 +33,7 @@ public struct MediaRecord: Identifiable, Hashable, Sendable, Codable {
         self.longitude = longitude
         self.duration = duration
         self.isFavorite = isFavorite
+        self.isScreenshot = isScreenshot
     }
 
     public var orientation: MediaOrientation {
@@ -88,5 +91,30 @@ public struct PlaceSummary: Identifiable, Hashable, Sendable, Codable {
         self.city = city
         self.region = region
         self.count = count
+    }
+}
+
+public struct LocationCluster: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var city: String?
+    public var latitude: Double
+    public var longitude: Double
+    public var count: Int
+    public var assetIDs: [String]
+
+    public init(
+        id: String,
+        city: String? = nil,
+        latitude: Double,
+        longitude: Double,
+        count: Int,
+        assetIDs: [String]
+    ) {
+        self.id = id
+        self.city = city
+        self.latitude = latitude
+        self.longitude = longitude
+        self.count = count
+        self.assetIDs = assetIDs
     }
 }
