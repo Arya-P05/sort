@@ -10,6 +10,7 @@ struct MediaViewer: View {
     @Environment(\.dismiss) private var dismiss
     @State private var currentID: String = ""
     @State private var drag: CGFloat = 0
+    @State private var isScrubbing = false
 
     private var items: [MediaRecord] { model.filtered }
 
@@ -21,13 +22,20 @@ struct MediaViewer: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let record = items.first(where: { $0.id == currentID }) ?? items.first {
-                MediaPage(model: model, record: record)
+                MediaPage(model: model, record: record, onScrubbingChanged: { isScrubbing = $0 })
                     .id(record.id)
                     .offset(x: drag)
                     .gesture(
                         DragGesture()
-                            .onChanged { drag = $0.translation.width }
+                            .onChanged { value in
+                                guard !isScrubbing else { return }
+                                drag = value.translation.width
+                            }
                             .onEnded { value in
+                                guard !isScrubbing else {
+                                    drag = 0
+                                    return
+                                }
                                 let threshold: CGFloat = 80
                                 if value.translation.width < -threshold {
                                     step(1)
@@ -83,6 +91,7 @@ struct MediaPage: View {
     @State private var image: UIImage?
     @State private var player: AVPlayer?
     @State private var scale: CGFloat = 1
+    var onScrubbingChanged: (Bool) -> Void = { _ in }
 
     var body: some View {
         ZStack {
@@ -93,6 +102,17 @@ struct MediaPage: View {
                         .ignoresSafeArea()
                         .onAppear { player.play() }
                         .onDisappear { player.pause() }
+                    VStack {
+                        Spacer()
+                        VideoScrubberBar(
+                            player: player,
+                            fallbackDuration: record.duration,
+                            onScrubbingChanged: onScrubbingChanged
+                        )
+                        .id(ObjectIdentifier(player))
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, 28)
+                    }
                 } else {
                     ProgressView().tint(.white)
                 }
