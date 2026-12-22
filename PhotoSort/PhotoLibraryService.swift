@@ -48,7 +48,8 @@ enum PhotoLibraryService {
                 latitude: location?.latitude,
                 longitude: location?.longitude,
                 duration: asset.duration,
-                isFavorite: asset.isFavorite
+                isFavorite: asset.isFavorite,
+                isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot)
             )
             records.append(record)
             assets[asset.localIdentifier] = asset
@@ -75,6 +76,13 @@ enum PhotoLibraryService {
     static func delete(assets: [PHAsset]) async throws {
         try await PHPhotoLibrary.shared().performChanges {
             PHAssetChangeRequest.deleteAssets(assets as NSArray)
+        }
+    }
+
+    static func setFavorite(_ asset: PHAsset, isFavorite: Bool) async throws {
+        try await PHPhotoLibrary.shared().performChanges {
+            let request = PHAssetChangeRequest(for: asset)
+            request.isFavorite = isFavorite
         }
     }
 
