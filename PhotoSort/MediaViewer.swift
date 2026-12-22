@@ -1,0 +1,143 @@
+import AVKit
+import Photos
+import SwiftUI
+import PhotoSortCore
+
+struct MediaViewer: View {
+    @Bindable var model: LibraryViewModel
+    let startID: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var currentID: String = ""
+    @State private var drag: CGFloat = 0
+
+    private var items: [MediaRecord] { model.filtered }
+
+    private var currentIndex: Int {
+        items.firstIndex(where: { $0.id == currentID }) ?? 0
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            if let record = items.first(where: { $0.id == currentID }) ?? items.first {
+                MediaPage(model: model, record: record)
+                    .id(record.id)
+                    .offset(x: drag)
+                    .gesture(
+                        DragGesture()
+                            .onChanged { drag = $0.translation.width }
+                            .onEnded { value in
+                                let threshold: CGFloat = 80
+                                if value.translation.width < -threshold {
+                                    step(1)
+                                } else if value.translation.width > threshold {
+                                    step(-1)
+                                }
+                                withAnimation(.easeOut(duration: 0.18)) { drag = 0 }
+                            }
+                    )
+            }
+
+            VStack {
+                HStack {
+                    IconButton(systemName: "xmark") { dismiss() }
+                    Spacer()
+                    if let record = items.first(where: { $0.id == currentID }) {
+                        IconButton(systemName: "folder") {
+                            model.beginGroup(ids: [record.id])
+                        }
+                        IconButton(
+                            systemName: model.staging.contains(record.id) ? "trash.fill" : "trash",
+                            tint: Theme.danger
+                        ) {
+                            model.staging.toggle(record.id)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                Spacer()
+            }
+        }
+        .onAppear {
+            currentID = startID
+        }
+        .statusBarHidden(true)
+    }
+
+    private func step(_ delta: Int) {
+        let next = currentIndex + delta
+        guard items.indices.contains(next) else { return }
+        currentID = items[next].id
+    }
+}
+
+struct MediaPage: View {
+    @Bindable var model: LibraryViewModel
+    let record: MediaRecord
+    @State private var image: UIImage?
+    @State private var player: AVPlayer?
+    @State private var scale: CGFloat = 1
+
+    var body: some View {
+        ZStack {
+            if record.mediaKind == .video {
+                if let player {
+                    VideoPlayer(player: player)
+                        .ignoresSafeArea()
+                        .onAppear { player.play() }
+                        .onDisappear { player.pause() }
+                } else {
+                    ProgressView().tint(.white)
+                }
+            } else if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .scaleEffect(scale)
+                    .gesture(
+                        MagnificationGesture()
+                            .onChanged { scale = max(1, $0) }
+                            .onEnded { _ in
+                                withAnimation(.easeOut(duration: 0.15)) { scale = 1 }
+                            }
+                    )
+            } else {
+                ProgressView().tint(.white)
+            }
+        }
+        .task(id: record.id) {
+            await load()
+        }
+        .onDisappear {
+            player?.pause()
+            player = nil
+        }
+    }
+
+    private func load() async {
+        guard let asset = model.assets[record.id] else { return }
+        if record.mediaKind == .video {
+            player = await requestPlayer(asset)
+        } else {
+            ThumbnailStore.shared.requestFull(asset: asset) { loaded in
+                image = loaded
+            }
+        }
+    }
+
+    private func requestPlayer(_ asset: PHAsset) async -> AVPlayer? {
+        await withCheckedContinuation { continuation in
+            let options = PHVideoRequestOptions()
+            options.isNetworkAccessAllowed = true
+            options.deliveryMode = .automatic
+            PHImageManager.default().requestPlayerItem(forVideo: asset, options: options) { item, _ in
+                if let item {
+                    continuation.resume(returning: AVPlayer(playerItem: item))
+                } else {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+    }
+}
