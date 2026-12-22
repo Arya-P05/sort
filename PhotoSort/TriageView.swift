@@ -12,7 +12,6 @@ struct TriageView: View {
     @State private var crossedCommitThreshold = false
 
     private let horizontalCommitDistance: CGFloat = 110
-    private let verticalCommitDistance: CGFloat = 120
 
     var body: some View {
         VStack(spacing: 10) {
@@ -75,9 +74,7 @@ struct TriageView: View {
                         model.triageDecide(.keep)
                     }
                 case .delete:
-                    let flyX: CGFloat = value.translation.width < 0 ? -420 : 0
-                    let flyY: CGFloat = abs(value.translation.width) < abs(value.translation.height) ? 520 : value.translation.height
-                    flyAway(CGSize(width: flyX, height: flyY)) {
+                    flyAway(CGSize(width: -420, height: value.translation.height)) {
                         model.triageDecide(.delete)
                     }
                 default:
@@ -179,14 +176,11 @@ struct TriageView: View {
     }
 
     private func commitDecision(for translation: CGSize) -> TriageDecision? {
-        let horizontal = abs(translation.width) >= abs(translation.height)
-        if horizontal && translation.width > horizontalCommitDistance {
+        guard abs(translation.width) >= abs(translation.height) else { return nil }
+        if translation.width > horizontalCommitDistance {
             return .keep
         }
-        if horizontal && translation.width < -horizontalCommitDistance {
-            return .delete
-        }
-        if !horizontal && translation.height > verticalCommitDistance {
+        if translation.width < -horizontalCommitDistance {
             return .delete
         }
         return nil
