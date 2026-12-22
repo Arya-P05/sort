@@ -48,22 +48,31 @@ public struct TriageQueue: Equatable, Sendable {
         currentID == nil
     }
 
+    public var decidedIDs: Set<String> {
+        Set(keptIDs).union(stagedDeleteIDs)
+    }
+
+    public func isDecided(_ assetID: String) -> Bool {
+        decidedIDs.contains(assetID)
+    }
+
     public mutating func apply(_ decision: TriageDecision) {
         guard let id = currentID else { return }
         history.append(TriageAction(assetID: id, decision: decision, previousIndex: index))
+        keptIDs.removeAll { $0 == id }
+        stagedDeleteIDs.removeAll { $0 == id }
         switch decision {
         case .keep:
             keptIDs.append(id)
         case .delete:
-            if !stagedDeleteIDs.contains(id) {
-                stagedDeleteIDs.append(id)
-            }
+            stagedDeleteIDs.append(id)
         case .group:
             if !groupedIDs.contains(id) {
                 groupedIDs.append(id)
             }
         }
         index += 1
+        skipDecidedItems()
     }
 
     @discardableResult
@@ -89,9 +98,28 @@ public struct TriageQueue: Equatable, Sendable {
         groupedIDs.removeAll()
     }
 
+    public mutating func restoreDecisions(keptIDs: [String], stagedDeleteIDs: [String], groupedIDs: [String] = []) {
+        let visible = Set(assetIDs)
+        self.keptIDs = keptIDs.filter { visible.contains($0) }
+        self.stagedDeleteIDs = stagedDeleteIDs.filter { visible.contains($0) }
+        self.groupedIDs = groupedIDs.filter { visible.contains($0) }
+    }
+
     public mutating func seek(to assetID: String) {
         guard let next = assetIDs.firstIndex(of: assetID) else { return }
         index = next
         history.removeAll()
+    }
+
+    public mutating func seekToFirstUndecided() {
+        index = 0
+        history.removeAll()
+        skipDecidedItems()
+    }
+
+    public mutating func skipDecidedItems() {
+        while let id = currentID, isDecided(id) {
+            index += 1
+        }
     }
 }
