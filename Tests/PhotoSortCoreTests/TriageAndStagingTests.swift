@@ -52,6 +52,63 @@ final class TriageAndStagingTests: XCTestCase {
         XCTAssertEqual(queue.stagedDeleteIDs, ["b"])
     }
 
+    func testStartingNearEndWrapsToEarlierUndecidedItems() {
+        var queue = TriageQueue(assetIDs: ["a", "b", "c", "d", "e"])
+        queue.seek(to: "d")
+        XCTAssertEqual(queue.currentID, "d")
+        XCTAssertEqual(queue.remainingCount, 5)
+
+        queue.apply(.keep)
+        XCTAssertEqual(queue.currentID, "e")
+        XCTAssertFalse(queue.isFinished)
+
+        queue.apply(.delete)
+        XCTAssertEqual(queue.currentID, "a")
+        XCTAssertFalse(queue.isFinished)
+        XCTAssertEqual(queue.remainingCount, 3)
+        XCTAssertEqual(queue.decidedCount, 2)
+
+        queue.apply(.keep)
+        XCTAssertEqual(queue.currentID, "b")
+        queue.apply(.keep)
+        XCTAssertEqual(queue.currentID, "c")
+        XCTAssertFalse(queue.isFinished)
+
+        queue.apply(.delete)
+        XCTAssertTrue(queue.isFinished)
+        XCTAssertNil(queue.currentID)
+        XCTAssertEqual(queue.remainingCount, 0)
+        XCTAssertEqual(queue.decidedCount, 5)
+    }
+
+    func testStartingOnLastItemWrapsInsteadOfFinishingEarly() {
+        var queue = TriageQueue(assetIDs: ["a", "b", "c"])
+        queue.seek(to: "c")
+        queue.apply(.keep)
+        XCTAssertEqual(queue.currentID, "a")
+        XCTAssertFalse(queue.isFinished)
+        XCTAssertEqual(queue.remainingCount, 2)
+
+        queue.undo()
+        XCTAssertEqual(queue.currentID, "c")
+        XCTAssertFalse(queue.isDecided("c"))
+        XCTAssertEqual(queue.remainingCount, 3)
+    }
+
+    func testWrapSkipsAlreadyDecidedItemsBeforeFinishing() {
+        var queue = TriageQueue(assetIDs: ["a", "b", "c", "d"])
+        queue.restoreDecisions(keptIDs: ["a"], stagedDeleteIDs: ["b"])
+        queue.seek(to: "d")
+        queue.apply(.keep)
+        XCTAssertEqual(queue.currentID, "c")
+        XCTAssertFalse(queue.isFinished)
+        XCTAssertEqual(queue.remainingCount, 1)
+
+        queue.apply(.delete)
+        XCTAssertTrue(queue.isFinished)
+        XCTAssertEqual(queue.remainingCount, 0)
+    }
+
     func testUndoMakesSkippedItemUndecidedAgain() {
         var queue = TriageQueue(assetIDs: ["a", "b", "c"])
         queue.apply(.keep)
