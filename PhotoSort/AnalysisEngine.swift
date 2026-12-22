@@ -78,7 +78,12 @@ actor AnalysisEngine {
         }
 
         let vibes = Array(
-            VibeMapper.vibes(labels: labels, metrics: metrics, faceCount: faceIDs.count)
+            VibeMapper.vibes(
+                labels: labels,
+                metrics: metrics,
+                faceCount: faceIDs.count,
+                isVideo: record.mediaKind == .video
+            )
         ).sorted { $0.rawValue < $1.rawValue }
 
         return AnalysisSnapshot(
