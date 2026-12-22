@@ -131,7 +131,7 @@ final class LibraryViewModel {
         let visible = Set(records.map(\.id))
         staging = DeleteStaging(ids: staging.ids.filter { visible.contains($0) })
         selectedIDs = selectedIDs.intersection(visible)
-        rebuildTriage()
+        rebuildTriage(preserveCurrent: mode == .triage)
         refreshStagedBytes()
         Task {
             await AnalysisStore.shared.prune(keeping: visible)
@@ -261,9 +261,11 @@ final class LibraryViewModel {
         selecting = false
         selectedIDs.removeAll()
         mode = .triage
-        rebuildTriage()
+        rebuildTriage(preserveCurrent: false)
         if let id {
             triage.seek(to: id)
+        } else {
+            triage.seekToFirstUndecided()
         }
     }
 
@@ -271,11 +273,23 @@ final class LibraryViewModel {
         mode = .grid
     }
 
-    func rebuildTriage() {
+    func rebuildTriage(preserveCurrent: Bool = true) {
         let current = triage.currentID
+        let kept = triage.keptIDs
+        let grouped = triage.groupedIDs
         triage = TriageQueue(assetIDs: filtered.map(\.id))
-        if mode == .triage, let current {
+        triage.restoreDecisions(
+            keptIDs: kept,
+            stagedDeleteIDs: staging.ids,
+            groupedIDs: grouped
+        )
+        if preserveCurrent, mode == .triage, let current {
             triage.seek(to: current)
+            if triage.currentID != current {
+                triage.seekToFirstUndecided()
+            }
+        } else if mode == .triage {
+            triage.seekToFirstUndecided()
         }
     }
 
@@ -287,7 +301,10 @@ final class LibraryViewModel {
             staging.stage(id)
             refreshStagedBytes()
         case .keep:
-            break
+            if staging.contains(id) {
+                staging.unstage(id)
+                refreshStagedBytes()
+            }
         case .group:
             if let albumID = lastAlbumID {
                 Task { await addSingle(id, to: albumID) }
@@ -300,10 +317,12 @@ final class LibraryViewModel {
 
     func undoTriage() {
         guard let action = triage.undo() else { return }
-        if action.decision == .delete {
+        if triage.stagedDeleteIDs.contains(action.assetID) {
+            staging.stage(action.assetID)
+        } else {
             staging.unstage(action.assetID)
-            refreshStagedBytes()
         }
+        refreshStagedBytes()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
