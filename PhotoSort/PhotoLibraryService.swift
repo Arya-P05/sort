@@ -55,6 +55,22 @@ enum PhotoLibraryService {
         return (records, assets)
     }
 
+    static func byteSize(of asset: PHAsset) -> Int64 {
+        PHAssetResource.assetResources(for: asset).reduce(Int64(0)) { sum, resource in
+            let value = resource.value(forKey: "fileSize")
+            if let number = value as? NSNumber {
+                return sum + number.int64Value
+            }
+            if let number = value as? Int64 {
+                return sum + number
+            }
+            if let number = value as? Int {
+                return sum + Int64(number)
+            }
+            return sum
+        }
+    }
+
     static func delete(assets: [PHAsset]) async throws {
         try await PHPhotoLibrary.shared().performChanges {
             PHAssetChangeRequest.deleteAssets(assets as NSArray)
