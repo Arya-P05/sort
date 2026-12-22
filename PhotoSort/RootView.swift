@@ -94,15 +94,19 @@ struct LibraryShell: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-
-            if model.mode != .queue {
-                bottomDock
-                    .padding(.bottom, 10)
-            }
+            .zIndex(0)
 
             if model.showFilterSheet {
                 FilterSheetView(model: model)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(20)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if model.mode != .queue && !model.showFilterSheet {
+                bottomDock
+                    .padding(.bottom, 10)
+                    .zIndex(10)
             }
         }
         .background(Theme.background)
