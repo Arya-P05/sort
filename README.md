@@ -9,6 +9,7 @@ Native iOS app for sorting, grouping, and clearing photos and videos from the iP
 3. Under **Signing & Capabilities**, set **Team** to your Personal Team.
 4. Connect an iPhone running iOS 17 or later, choose it as the run destination, and press Run.
 5. When prompted, allow full Photos access.
+6. For TestFlight, set the bundle identifier to one you own, then Product > Archive and distribute to App Store Connect. The 1024 icon is opaque RGB, `ITSAppUsesNonExemptEncryption` is false, and `PrivacyInfo.xcprivacy` is included.
 
 The first launch builds a local index in the background. Format, orientation, date, and location-availability filters work immediately. Color, people, place names, and vibe chips fill in as analysis completes.
 
