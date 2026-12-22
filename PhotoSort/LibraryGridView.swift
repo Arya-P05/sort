@@ -17,7 +17,7 @@ struct LibraryGridView: View {
                     GridCell(model: model, record: record)
                 }
             }
-            .padding(.bottom, 88)
+            .padding(.bottom, 120)
         }
         .background(Color.black)
         .onAppear { cacheVisible() }
