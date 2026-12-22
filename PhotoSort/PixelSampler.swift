@@ -38,7 +38,7 @@ enum PixelSampler {
     }
 
     static func cgImage(from image: UIImage) -> CGImage? {
-        if let cgImage = image.cgImage {
+        if image.imageOrientation == .up, let cgImage = image.cgImage {
             return cgImage
         }
         let renderer = UIGraphicsImageRenderer(size: image.size)
@@ -48,7 +48,7 @@ enum PixelSampler {
         return rendered.cgImage
     }
 
-    static func cropFace(from image: CGImage, boundingBox: CGRect) -> CGImage? {
+    static func cropFace(from image: CGImage, boundingBox: CGRect, padding: CGFloat = 0.18) -> CGImage? {
         let width = CGFloat(image.width)
         let height = CGFloat(image.height)
         var rect = CGRect(
@@ -57,12 +57,25 @@ enum PixelSampler {
             width: boundingBox.width * width,
             height: boundingBox.height * height
         )
-        let insetX = rect.width * 0.18
-        let insetY = rect.height * 0.18
+        let insetX = rect.width * padding
+        let insetY = rect.height * padding
         rect = rect.insetBy(dx: -insetX, dy: -insetY)
         rect = rect.intersection(CGRect(x: 0, y: 0, width: width, height: height))
-        guard rect.width > 4, rect.height > 4 else { return nil }
+        guard rect.width > 8, rect.height > 8 else { return nil }
         return image.cropping(to: rect.integral)
+    }
+
+    static func faceQuality(
+        boundingBox: CGRect,
+        confidence: Float,
+        captureQuality: Float?
+    ) -> Float {
+        let size = Float(min(boundingBox.width, boundingBox.height))
+        let centerX = Float(boundingBox.midX)
+        let centerY = Float(boundingBox.midY)
+        let centered = 1 - min(1, hypot(centerX - 0.5, centerY - 0.5) / 0.7)
+        let quality = captureQuality ?? confidence
+        return (quality * 0.55) + (min(size / 0.35, 1) * 0.25) + (centered * 0.20)
     }
 
     static func floats(from data: Data, count: Int) -> [Float] {
