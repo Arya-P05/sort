@@ -85,6 +85,8 @@ struct TriageView: View {
                         offset = .zero
                     }
                     crossedCommitThreshold = false
+                case .some(.group):
+                    <#code#>
                 }
             }
     }
