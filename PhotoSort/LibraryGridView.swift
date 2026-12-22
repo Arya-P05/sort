@@ -40,6 +40,13 @@ struct GridCell: View {
 
     private var selected: Bool { model.selectedIDs.contains(record.id) }
     private var staged: Bool { model.staging.contains(record.id) }
+    private var decisionBadge: GridDecisionBadge {
+        GridDecision.badge(
+            id: record.id,
+            keptIDs: model.triage.keptIDs,
+            stagedIDs: model.staging.ids
+        )
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -64,6 +71,11 @@ struct GridCell: View {
                         .background(Color.black.opacity(0.55))
                         .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                         .padding(5)
+                }
+                if decisionBadge != .none {
+                    decisionMark
+                        .padding(5)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 }
                 if record.isFavorite && !model.selecting {
                     Image(systemName: "heart.fill")
@@ -106,6 +118,20 @@ struct GridCell: View {
         .onDisappear {
             ThumbnailStore.shared.cancel(requestID)
         }
+    }
+
+    @ViewBuilder
+    private var decisionMark: some View {
+        let deleted = decisionBadge == .deleted
+        Image(systemName: deleted ? "xmark" : "checkmark")
+            .font(.system(size: 8, weight: .bold))
+            .foregroundStyle(deleted ? Color(red: 1.0, green: 0.38, blue: 0.36) : Color(red: 0.30, green: 0.86, blue: 0.46))
+            .frame(width: 16, height: 16)
+            .background(Color.black.opacity(0.72))
+            .clipShape(Circle())
+            .overlay {
+                Circle().stroke(Color.white.opacity(0.16), lineWidth: 0.5)
+            }
     }
 
     @ViewBuilder
