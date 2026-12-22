@@ -6,7 +6,8 @@ enum Theme {
     static let icon = Color.white
     static let muted = Color.white.opacity(0.42)
     static let hairline = Color.white.opacity(0.14)
-    static let dockFill = Color.white.opacity(0.08)
+    static let dockFill = Color(red: 17 / 255, green: 17 / 255, blue: 17 / 255)
+    static let dockStroke = Color.white.opacity(0.12)
     static let danger = Color(red: 0.72, green: 0.18, blue: 0.18)
     static let dangerSoft = Color(red: 0.42, green: 0.12, blue: 0.12)
     static let keep = Color.white
@@ -57,8 +58,9 @@ struct FloatingDock<Content: View>: View {
             .background(Theme.dockFill)
             .clipShape(Capsule())
             .overlay {
-                Capsule().stroke(Theme.hairline, lineWidth: 1)
+                Capsule().stroke(Theme.dockStroke, lineWidth: 1)
             }
+            .shadow(color: Color.black.opacity(0.55), radius: 18, y: 8)
     }
 }
 
