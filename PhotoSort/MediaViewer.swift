@@ -1,6 +1,7 @@
-import AVKit
+import AVFoundation
 import Photos
 import SwiftUI
+import UIKit
 import PhotoSortCore
 
 struct MediaViewer: View {
@@ -82,9 +83,10 @@ struct MediaPage: View {
 
     var body: some View {
         ZStack {
+            Color.black
             if record.mediaKind == .video {
                 if let player {
-                    VideoPlayer(player: player)
+                    AspectFitPlayerView(player: player)
                         .ignoresSafeArea()
                         .onAppear { player.play() }
                         .onDisappear { player.pause() }
