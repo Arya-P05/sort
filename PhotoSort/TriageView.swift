@@ -51,7 +51,8 @@ struct TriageView: View {
     private var progressBar: some View {
         GeometryReader { geo in
             let total = max(model.filtered.count, 1)
-            let progress = CGFloat(min(model.triage.index + 1, total)) / CGFloat(total)
+            let decided = min(model.triage.decidedCount, total)
+            let progress = CGFloat(decided) / CGFloat(total)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.12))
                 Capsule()
