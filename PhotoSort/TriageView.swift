@@ -80,13 +80,11 @@ struct TriageView: View {
                     flyAway(CGSize(width: flyX, height: flyY)) {
                         model.triageDecide(.delete)
                     }
-                case .none:
+                default:
                     withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
                         offset = .zero
                     }
                     crossedCommitThreshold = false
-                case .some(.group):
-                    <#code#>
                 }
             }
     }
